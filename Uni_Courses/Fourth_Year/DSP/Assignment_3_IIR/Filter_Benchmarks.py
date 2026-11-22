@@ -183,14 +183,12 @@ def main():
 
         # Add the filter instance to the master IIR filter
         Direct_Form_II_Filter.filters.append(df2_filter)
-    
 
-    # ======= STEP 4: Sample the Arduino Signal and Apply the Filter =======
 
-    # =============== DATA PREPARATION ================
+    # =============== ECG DATA PREPARATION ================
 
     print("\n===============\n")
-    print("Running: Realtime FIR Simulation\n")
+    print("Running: Realtime IIR Benchmark\n")
 
     file_name = "ecg1.tsv"
     plot_name = "Haider's ECG"
@@ -213,7 +211,7 @@ def main():
     ecg_fixed_point = np.round(np.array(ecg) * 2**Q_bits).astype(np.int32)  # Convert to fixed-point representation
     start_time = time.time()  # Start the timer for performance measurement
 
-    # Simulate FIR filtering by passing datapoints one by one and store them in filter_output
+    # Apply IIR filtering sample by sample
     for i in range(len(ecg)):
         ECG_Filtered_output[i] = ( Direct_Form_I_Integer_Filter.dofilter(ecg_fixed_point[i]) / (2**Q_bits)  ) # Don't forget to scale back down 
     end_time = time.time()  # End the timer for performance measurement
@@ -231,7 +229,7 @@ def main():
     ECG_Filtered_output_II = np.zeros(len(ecg))
     start_time_II = time.time()  # Start the timer for performance measurement
 
-    # Simulate FIR filtering by passing datapoints one by one and store them in filter_output
+    # Apply IIR filtering sample by sample
     for i in range(len(ecg)):
         ECG_Filtered_output_II[i] = Direct_Form_II_Filter.dofilter(ecg[i])
     end_time_II = time.time()  # End the timer for performance measurement

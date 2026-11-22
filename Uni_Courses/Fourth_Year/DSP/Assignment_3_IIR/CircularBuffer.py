@@ -9,7 +9,7 @@ class CircularBuffer:
 
     def clear(self):
         """
-        Clear the whole bad boy
+        Clear the whole buffer
         """
 
         # Reset all stored values to zero

@@ -1,9 +1,3 @@
-import numpy as np
-
-# This is so we can call C functions
-import ctypes
-
-# GET RID OF LISTS FOR THE COEFFIENTS, HAVE SIMPLY A1, A2 MEMBERS
 
 # ========= MASTER IIR CLASS ==============
 
@@ -20,8 +14,8 @@ class IIRFilter:
 
         # Call doFIlter for each 2nd order SOS instance
         # The output of one filter, output_signal, is the input to the next filter in the chain
-        for filter in self.filters:
-            output_signal = filter.dofilter(output_signal)
+        for sos_filter in self.filters:
+            output_signal = sos_filter.dofilter(output_signal)
 
         return output_signal
 
@@ -40,6 +34,11 @@ class DirectFormI:
 
         # Convert all coefficients into Python integers/floats instead of numpy
         # We found this significantly improved the speed of the filter, as it avoids numpy overhead
+
+        # Don't use lists for the coefficient to increase speed
+        # Lists increase the computational time with extra memmory operations when retrieving the data
+        # Use individual variables to increase speed
+        # Also our implementation doesn't need a_0 as we assume it's 1
 
         # If Q_scaling is provided, we will convert the coefficients to integers for fixed-point operation
         if Q_scaling is not None:
@@ -60,17 +59,6 @@ class DirectFormI:
             self.b_1 = float(b[1])
             self.b_2 = float(b[2])
 
-        # Don't use lists for the coefficient to increase speed
-        # Lists increase the computational time with extra memmory operations when retrieving the data
-        # Use individual variables to increase speed
-        # Also our implementation doesn't need a_0 as we assume it's 1
-        self.a_1 = a[1]
-        self.a_2 = a[2]
-
-        self.b_0 = b[0]
-        self.b_1 = b[1]
-        self.b_2 = b[2]
-
         # Assign scaling
         self.Q_scaling = Q_scaling
 
@@ -80,7 +68,7 @@ class DirectFormI:
         self.output_delay_1 = 0
         self.output_delay_2 = 0
 
-        # 1 Accumulator -> 32-bit integer to prevent overflow
+        # Python integer accumulator
         self.accumulator = 0
 
     def dofilter(self, x_n):
@@ -119,26 +107,20 @@ class DirectFormI:
 
 class DirectFormII:
     def __init__(self, b, a):
-        # Coefficients
+
         # Convert to Python-native float to avoid numpy overhead and improve speed
         # Floating-point
+
+        # Don't use lists for the coefficient to increase speed
+        # Lists increase the computational time with extra memmory operations when retrieving the data
+        # Use individual variables to increase speed
+        # Also our implementation doesn't need a_0 as we assume it's 1
         self.a_1 = float(a[1])
         self.a_2 = float(a[2])
 
         self.b_0 = float(b[0])
         self.b_1 = float(b[1])
         self.b_2 = float(b[2])
-
-        # Don't use lists for the coefficient to increase speed
-        # Lists increase the computational time with extra memmory operations when retrieving the data
-        # Use individual variables to increase speed
-        # Also our implementation doesn't need a_0 as we assume it's 1
-        self.a_1 = a[1]
-        self.a_2 = a[2]
-
-        self.b_0 = b[0]
-        self.b_1 = b[1]
-        self.b_2 = b[2]
 
         # 2 Delay Buffers
         self.delay_1 = 0

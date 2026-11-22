@@ -1,6 +1,5 @@
 import time
 import threading
-import numpy as np
 
 class Watchdog:
     def __init__(self, samples_per_second, time_individual_callback = False):
@@ -52,8 +51,8 @@ class Watchdog:
     
                     print("\n=============================================")
                     print("   Received too little callbacks per second   ")
-                    print(f"Received : {measured_Fs} samples in the last 10 s")
-                    print(f"Expected samples count was: {self.samples_per_second}")
+                    print(f"Measured sampling rate: {measured_Fs:.1f} Hz")
+                    print(f"Expected sampling rate: {self.samples_per_second} Hz")
                     print("    Check connection or lower Fs")
                     print("=============================================\n")
                     return
@@ -82,8 +81,8 @@ class Watchdog:
 
                 print("\n=============================================")
                 print("Callback took too long - Lowering of Fs recommended!")
-                print(f"Last callback took: {callback_elapsed_time} s")
-                print(f"Maximum callback time is: {self.callback_maximum_time_s}")
+                print(f"Last callback took: {callback_elapsed_time * 1000:.3f} ms")
+                print(f"Maximum callback time: {self.callback_maximum_time_s * 1000:.3f} ms")
                 print("=============================================\n")
                 return
 
