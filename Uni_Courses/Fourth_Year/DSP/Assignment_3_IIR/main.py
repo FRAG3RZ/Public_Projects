@@ -23,12 +23,21 @@ from CircularBuffer import CircularBuffer
 
 # ====================== Arduino Setup =======================
 
-arduino_Fs = 250  # Sampling frequency of the Arduino
+arduino_Fs = 500  # Sampling frequency of the Arduino
 sampling_interval = 1 / arduino_Fs
 
 # Create an instance of the Arduino
 PORT =  pyfirmata2.Arduino.AUTODETECT
 board = pyfirmata2.Arduino(PORT)
+
+# ===== LED SETUP =====
+
+LED_PIN = 8
+
+led = board.get_pin(f'd:{LED_PIN}:o')
+led.write(0)  # LED initially off
+
+led_lock = threading.Lock()
 
 # ====================== IMPORTANT DEFINES =======================
 
@@ -59,26 +68,45 @@ samples_to_prev_detection = 1000
 min_sample_spacing = int(arduino_Fs * 0.05)
 
 # Minimum peak amplitude required to recognise a knock
-minimum_knock_voltage = 30  # mV
+minimum_knock_voltage = 50  # mV
 
 # Filter to store the recent detected knocks -> store last 20 time stamped knocks
 knock_timestamps_buffer = CircularBuffer(20)
+
+# ===== LED CONTROL =====
+
+def led_worker():
+
+    # Use the lock again
+    with led_lock:
+        led.write(1)      # Turn LED on
+        time.sleep(2)     # Keep it on for 2 seconds
+        led.write(0)      # Turn LED off
+
+def flash_led():
+
+    # Run separately so knock detection is not blocked -> Another thread active :D
+    threading.Thread(
+        target=led_worker,
+        daemon=True
+    ).start()
 
 # ========================= DATA STORAGE =============================
 
 # Use a dictionary to store the arduino filters
 # Instead of filters[0] we can call filters["x"], which makes it more clear
 arduino_IIR_Filters = {
-    "x": IIRFilter(filters=[]),
-    "y": IIRFilter(filters=[]),
+    #"x": IIRFilter(filters=[])
+    #"y": IIRFilter(filters=[]),
     "z": IIRFilter(filters=[])
 }
 
-axes_names = ["x", "y", "z"]
+#axes_names = ["x", "y", "z"]
+axes_names = ["z"]
 
 # Store the most recent x samples of each signal
-# At 1000 Hz, 5000 samples correspond to approximately 5 seconds
-recent_sample_count = 5000
+# Correspond to approximately 5 seconds
+recent_sample_count = arduino_Fs * 5
 
 # Use our own CircularBuffer class to keep only the latest samples!
 # Good use of pre-written and proofed code! :D
@@ -101,41 +129,36 @@ plot_paused = False
 # Create one window with 3 rows and 2 columns of graphs
 # Left column: raw X, Y, Z
 # Right column: filtered X, Y, Z
-fig, axes = plt.subplots(3, 2, figsize=(12, 8))
+fig, axes = plt.subplots(3, 2, figsize=(14, 10))
 
 # Store the lines so we can update their data later
 raw_lines = {}
 filtered_lines = {}
 
-# Create one empty raw and filtered graph for each IMU axis
-# Label the graphs and enable grid
-# Enumerate gives back for the axes_names as well as their index "i"
-for i, axis in enumerate(axes_names):
+# Create only the Z-axis plot now -> don't need the rest of the axes
 
-    # Create an empty line on each graph
-    raw_lines[axis], = axes[i, 0].plot([])
-    filtered_lines[axis], = axes[i, 1].plot([])
+raw_lines["z"], = axes[0].plot([])
+filtered_lines["z"], = axes[1].plot([])
 
-    # Add graph titles
-    axes[i, 0].set_title(f"{axis.upper()} - Raw")
-    axes[i, 1].set_title(f"{axis.upper()} - Filtered")
+axes[0].set_title("Z - Raw")
+axes[1].set_title("Z - Filtered")
 
-    # Y-axis is voltage -> callback scales the normalized ADC output into voltage using VREF = 5.0V
-    axes[i, 0].set_ylabel("Voltage (mV)")
-    axes[i, 1].set_ylabel("Voltage (mV)")
-
-    # X axis will be converted to time in update_plots instead of samples
-    axes[i, 0].set_xlabel("Time (s)")
-    axes[i, 1].set_xlabel("Time (s)")
-
-    # Show a grid on both graphs
-    axes[i, 0].grid()
-    axes[i, 1].grid()
+for ax in axes:
+    ax.set_ylabel("Voltage (mV)")
+    ax.set_xlabel("Time (s)")
+    ax.grid()
 
 # ===== ADD A PAUSE BUTTON ====
 
-# Leave space for the pause button
-plt.subplots_adjust(bottom=0.12)
+# Leave space for the pause button, and make sure the plots and nicely separated
+plt.subplots_adjust(
+    left=0.10,
+    right=0.97,
+    top=0.94,
+    bottom=0.12,
+    hspace=0.65,
+    wspace=0.35
+)
 
 # Create the pause/resume button
 button_axes = fig.add_axes([0.42, 0.02, 0.16, 0.05])
@@ -154,45 +177,35 @@ def toggle_pause(event):
         pause_button.label.set_text("Pause")
 
     fig.canvas.draw_idle()
-
 pause_button.on_clicked(toggle_pause)
 
-# Create a function which we can continuously call to update the graphs
 def update_plots():
 
-    # Update the raw and filtered graphs for each IMU axis
-    for i, axis in enumerate(axes_names):
+    # Retrieve the samples in chronological order from our circular buffers
+    # Prevent the Arduino callback from modifying the buffers while we read them
+    with data_lock:
+        raw = raw_data["z"].get_samples()
+        filtered = filtered_data["z"].get_samples()
+        timestamps = time_data["z"].get_samples()
 
-        # Retrieve the samples in chronological order from our circular buffers
-        # Prevent the Arduino callback from modifying the buffers while we read them
-        with data_lock:
-            raw = raw_data[axis].get_samples()
-            filtered = filtered_data[axis].get_samples()
-            timestamps = time_data[axis].get_samples()
+    # Avoid running this when there are no samples yet
+    if len(timestamps) == 0:
+        return
 
-        # Avoid running this when there are no samples yet
-        if len(timestamps) == 0:
-            continue
+    # Convert timestamps to seconds relative to the current time
+    current_time = time.perf_counter()
+    time_axis = [t - current_time for t in timestamps]
 
-        # Convert timestamps to seconds relative to the current time
-        current_time = time.perf_counter()
-        time_axis = [t - current_time for t in timestamps]
+    # Update the raw and filtered plot lines
+    raw_lines["z"].set_data(time_axis, raw)
+    filtered_lines["z"].set_data(time_axis, filtered)
 
-        # Update the raw and filtered plot lines
-        raw_lines[axis].set_data(time_axis, raw)
-        filtered_lines[axis].set_data(time_axis, filtered)
-
-        # Display the last 5 seconds, with 0 representing the current time
-        # Makes the plot visibility nicer
-        axes[i, 0].set_xlim(-5, 0)
-        axes[i, 1].set_xlim(-5, 0)
-
-        # Adjust the vertical axes to fit the latest readings
-        axes[i, 0].relim()
-        axes[i, 0].autoscale_view(scalex=False)
-
-        axes[i, 1].relim()
-        axes[i, 1].autoscale_view(scalex=False)
+    # Display the last 5 seconds, with 0 representing the current time
+    # Makes the plot visibility nicer
+    for ax in axes:
+        ax.set_xlim(-5, 0)
+        ax.relim()
+        ax.autoscale_view(scalex=False)
 
 
 # ============================== MAIN ================================
@@ -234,17 +247,17 @@ def main():
 
     # ======= STEP 4: Sample the Arduino Signal and Apply the Filter =======
 
-    # Setup the Arduino Pins
+    # Setup the Arduino Pins -> Only need the Z-axis
     IMU_pins = {
-        "x": board.get_pin('a:0:i'),
-        "y": board.get_pin('a:1:i'),
+        #"x": board.get_pin('a:0:i'),
+        #"y": board.get_pin('a:1:i'),
         "z": board.get_pin('a:2:i')
     }
 
     # ======= Start the Watchdog =======
     
     global watchdog
-    watchdog = Watchdog(samples_per_second= arduino_Fs * 3, # Multiplied by three because we're expecting three callbacks from X, Y and Z 
+    watchdog = Watchdog(samples_per_second= arduino_Fs, 
                         time_individual_callback=False)
 
     # Start watchdog monitoring on a separate thread -> makes sure watchdog is fully separate from main
@@ -253,15 +266,6 @@ def main():
         daemon=True # Set this to be a background process, aka a Daemon
     )
     watchdog_thread.start()
-
-    # ====== Start the pattern recogniztion thread ======:
-
-    pattern_thread = threading.Thread(
-        target=monitor_knock_patterns,
-        args=(knock_timestamps_buffer,), # only needs the timestamped buffer 
-        daemon=True # Once again background process so don't exit the program
-    )
-    pattern_thread.start()
 
     # ====== Start the callbacks for all the pins ======
 
@@ -308,6 +312,8 @@ def main():
     finally:
         # Close the Arduino connection when the program finishes
         board.exit()
+        led.write(0) # Turn off LED
+
 
 
 # ====================== KNOCK DETECTION ======================
@@ -354,49 +360,41 @@ def detect_knock(
 
     return knock_detected, max_value, was_previous_max
 
-# ====================== KNOCK PATTERN MONITORING DAEMON ======================
+# ====================== KNOCK PATTERN MONITORING THREAD ======================
 
 def monitor_knock_patterns(knock_buffer, tolerance_milliseconds=120):
 
-    # Remember the last timestamp that triggered each pattern
-    last_detected = {}
+    # Safely retrieve the latest knock timestamps
+    with data_lock:
+        timestamps = list(knock_buffer.get_samples())
 
-    # Keep monitoring until the watchdog expires
-    while not watchdog.expired.is_set():
+    # Compare recent knocks against each pattern
+    for person, pattern in knock_patterns.items():
 
-        # Safely retrieve the latest knock timestamps
-        with data_lock:
-            timestamps = list(knock_buffer.get_samples())
+        # Number of knocks required
+        n = len(pattern) + 1
 
-        # Compare recent knocks against each person's pattern
-        for person, pattern in knock_patterns.items():
+        if len(timestamps) < n:
+            continue
 
-            # Number of knocks required for this pattern
-            n = len(pattern) + 1
+        # Get the most recent knocks
+        recent_knocks = timestamps[-n:]
 
-            if len(timestamps) < n:
-                continue
+        # Calculate intervals between consecutive knocks
+        intervals = np.diff(recent_knocks)
 
-            # Get the most recent knocks
-            recent_knocks = timestamps[-n:]
+        # Compare intervals with the expected pattern
+        if np.all(
+            np.abs(intervals - pattern) <= tolerance_milliseconds / 1000
+        ):
 
-            # Skip if this exact sequence already triggered this pattern
-            if last_detected.get(person) == tuple(recent_knocks):
-                continue
+            print(f"{person} detected!")
 
-            # Calculate intervals between consecutive knocks
-            intervals = np.diff(recent_knocks)
+            # Turn the LED on for 2 seconds
+            flash_led()
 
-            # Compare intervals with the expected pattern
-            if np.all(np.abs(intervals - pattern) <= tolerance_milliseconds / 1000):
-
-                print(f"{person} detected!")
-
-                # Remember this sequence to prevent duplicate recognition
-                last_detected[person] = tuple(recent_knocks)
-
-        # Wait 10 ms before checking again
-        time.sleep(0.01)
+            # Stop checking other patterns
+            return
 
 def Arduino_Data_Ready(voltage, axis):
 
@@ -409,6 +407,7 @@ def Arduino_Data_Ready(voltage, axis):
     arduino_raw_voltage = voltage * 5000.0 
 
     # Calculate and store the right voltage as per X, Y or Z
+    # The updated code only needs z-axis
     filtered_voltage = arduino_IIR_Filters[axis].dofilter(arduino_raw_voltage)
 
     # ==== Update the real-time plotting ====
@@ -445,13 +444,20 @@ def Arduino_Data_Ready(voltage, axis):
         # A new knock has been detected
         if knock_detected:
 
-            # Reset the counter for the minimum separation between knocks
+            # Reset the counter
             samples_to_prev_detection = 0
 
-            # Store the time of the detected knock
-            # Use the lock because the pattern recognition thread reads this buffer
+            # Store the timestamp of the detected knock
             with data_lock:
                 knock_timestamps_buffer.append(time.perf_counter())
+
+            # Run pattern recognition ONCE in a separate thread
+            pattern_thread = threading.Thread(
+                target=monitor_knock_patterns,
+                args=(knock_timestamps_buffer,),
+                daemon=True
+            )
+            pattern_thread.start()
 
             print("KNOCK!")
 

@@ -171,8 +171,3 @@ class DirectFormII:
         # Return the accumulator as the output of the filter, Y(n)
         return self.output_accumulator
 
-
-# =======================================================
-# ======= C Implementation of 2nd Order Filters =========
-# =======================================================
-
