@@ -190,8 +190,8 @@ def main():
     print("\n===============\n")
     print("Running: Realtime IIR Benchmark\n")
 
-    file_name = "ecg1.tsv"
-    plot_name = "Haider's ECG"
+    file_name = "Benchmark_Test_ECG.tsv"
+    plot_name = "Test_ECG"
 
     ecg_time, ecg, ecg_Fs = Load_ECG_Data(file_name)
     print("File: ", file_name)
