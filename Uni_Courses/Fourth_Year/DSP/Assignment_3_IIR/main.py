@@ -27,6 +27,7 @@ sampling_interval = 1 / arduino_Fs
 
 # Create an instance of the Arduino
 PORT =  pyfirmata2.Arduino.AUTODETECT
+#PORT = "/dev/cu.usbmodem21201"
 board = pyfirmata2.Arduino(PORT)
 
 # ===== LED SETUP =====
@@ -39,7 +40,7 @@ led.write(0)  # LED initially off
 # ====================== IMPORTANT DEFINES =======================
 
 knock_patterns = {
-    "Basic 'fancy' knock": [0.43, 0.33, 0.15, 0.43],
+   # "Basic 'fancy' knock": [0.43, 0.33, 0.15, 0.43],
     
     "CALL NINTENDO! MARIO IS": [0.15, 0.30, 0.30, 0.15, 0.30, 0.60],
 
@@ -55,11 +56,11 @@ knock_max = 0.0
 was_previous_max = False
 samples_to_prev_detection = 1000
 
-# Minimum separation  between detected knocks -> a simple heuristic
-min_sample_spacing = int(arduino_Fs * 0.05)
+# Minimum separation between detected knocks (120 ms)
+min_sample_spacing = int(arduino_Fs * 0.12)
 
 # Minimum peak amplitude required to recognise a knock
-minimum_knock_voltage = 50  # mV
+minimum_knock_voltage = 20  # mV
 
 # Filter to store the recent detected knocks -> store last 20 time stamped knocks
 knock_timestamps_buffer = CircularBuffer(20)
@@ -178,13 +179,13 @@ def update_plots():
     raw_line.set_data(time_axis, raw)
     filtered_line.set_data(time_axis, filtered)
 
-    # Display the last 5 seconds, with 0 representing the current time
-    # Makes the plot visibility nicer
+    # Display the last 5 seconds
     for ax in axes:
         ax.set_xlim(-5, 0)
-        ax.relim()
-        ax.autoscale_view(scalex=False)
 
+    # Set fixed voltage ranges
+    axes[0].set_ylim(1645, 1845)  # Raw signal
+    axes[1].set_ylim(-100, 100)   # Filtered signal
 
 # ============================== MAIN ================================
 
@@ -249,6 +250,8 @@ def main():
 
     # Sampling interval in miliseconds
     board.samplingOn(sampling_interval * 1000)
+    # Explicitly enforce the sampling interval
+    board.setSamplingInterval(4)
 
     # Enables interactive plotting
     plt.ion() 
@@ -304,7 +307,7 @@ def detect_knock(
     sample = abs(filter_output_sample)
 
     # Gradually decay the previous maximum
-    max_value = previous_max_value * 0.95
+    max_value = previous_max_value * 0.99
 
     # Update the maximum when a larger amplitude is received
     if sample > max_value:
