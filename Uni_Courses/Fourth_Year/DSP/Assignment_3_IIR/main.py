@@ -184,8 +184,8 @@ def update_plots():
         ax.set_xlim(-5, 0)
 
     # Set fixed voltage ranges
-    axes[0].set_ylim(1645, 1845)  # Raw signal
-    axes[1].set_ylim(-100, 100)   # Filtered signal
+    axes[0].set_ylim(1250, 1450)  # Raw signal
+    axes[1].set_ylim(-150, 150)   # Filtered signal
 
 # ============================== MAIN ================================
 
