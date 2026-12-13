@@ -27,7 +27,6 @@ sampling_interval = 1 / arduino_Fs
 
 # Create an instance of the Arduino
 PORT =  pyfirmata2.Arduino.AUTODETECT
-#PORT = "/dev/cu.usbmodem21201"
 board = pyfirmata2.Arduino(PORT)
 
 # ===== LED SETUP =====
@@ -60,7 +59,7 @@ samples_to_prev_detection = 1000
 min_sample_spacing = int(arduino_Fs * 0.12)
 
 # Minimum peak amplitude required to recognise a knock
-minimum_knock_voltage = 20  # mV
+minimum_knock_voltage = 50  # mV
 
 # Filter to store the recent detected knocks -> store last 20 time stamped knocks
 knock_timestamps_buffer = CircularBuffer(20)
@@ -184,7 +183,7 @@ def update_plots():
         ax.set_xlim(-5, 0)
 
     # Set fixed voltage ranges
-    axes[0].set_ylim(1250, 1450)  # Raw signal
+    axes[0].set_ylim(1000, 2000)  # Raw signal
     axes[1].set_ylim(-150, 150)   # Filtered signal
 
 # ============================== MAIN ================================
